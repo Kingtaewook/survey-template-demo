@@ -25,6 +25,7 @@
   }
   main{max-width:520px;margin:0 auto;padding:26px 20px 118px}
   section{display:none}
+  [hidden]{display:none !important}
   section.active{display:block;animation:rise .45s ease both}
   @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
   @media (prefers-reduced-motion:reduce){section.active{animation:none}html{scroll-behavior:auto}}
@@ -135,7 +136,7 @@
       <div class="share-row"><button class="link-btn" id="copyLink" type="button">안내 링크 복사하기</button></div>
     </div>
 
-    <div class="demo-box">
+    <div class="demo-box admin-only" hidden>
       <p>데모 샘플 바꿔 보기</p>
       <div class="samples" role="group" aria-label="샘플 고르기">
         <button type="button" data-sample="config.js" aria-pressed="true">기본</button>
@@ -179,7 +180,7 @@
   </section>
 
   <!-- 운영자 -->
-  <section id="screen-admin">
+  <section id="screen-admin" class="admin-only" hidden>
     <h2 class="page">운영자 요약</h2>
     <p class="sub">이 기기에 모인 응답 기준 데모입니다.</p>
     <div class="card" id="summaryCard"></div>
@@ -191,7 +192,7 @@
 <nav>
   <button type="button" data-go="home" aria-current="page">안내</button>
   <button type="button" data-go="survey">설문</button>
-  <button type="button" data-go="admin">운영자</button>
+  <button type="button" data-go="admin" class="admin-only" hidden>운영자</button>
 </nav>
 
 <script src="config.js"></script>
@@ -202,6 +203,8 @@ const KEY = "survey-demo-responses-v2";
 let answers = {};
 let step = 0;
 let submitted = false;
+const IS_ADMIN = new URLSearchParams(location.search).get("admin") === "1";
+if (IS_ADMIN) document.querySelectorAll(".admin-only").forEach(el=>el.hidden=false);
 
 const ICONS = {
   clock: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="#c75a28" stroke-width="2.2"/><path d="M12 7v5l3.5 2" stroke="#c75a28" stroke-width="2.2" stroke-linecap="round"/></svg>',
@@ -251,6 +254,7 @@ function renderHeader(){
 }
 
 function go(name){
+  if (name === "admin" && !IS_ADMIN) name = "home";
   document.querySelectorAll("section").forEach(s=>s.classList.toggle("active", s.id==="screen-"+name));
   document.querySelectorAll("nav button").forEach(b=>{
     if (b.dataset.go === name) b.setAttribute("aria-current", "page");
@@ -267,7 +271,7 @@ document.addEventListener("click", e=>{
 });
 
 $("#copyLink").onclick = async ()=>{
-  const url = C.shareUrl || location.href.split("#")[0];
+  const u = new URL(C.shareUrl || location.href); u.searchParams.delete("admin"); const url = u.toString();
   try { await navigator.clipboard.writeText(url); $("#copyLink").textContent = "복사됐어요. 붙여넣어 공유해 주세요"; }
   catch { $("#copyLink").textContent = url; }
 };
