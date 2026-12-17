@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>안내·설문 미니웹 데모</title>
+<style>
+  :root{--bg:#f6f3ec;--card:#fff;--ink:#22201c;--muted:#6f6a5f;--accent:#ff7a45;--accent2:#2f6fed;--line:#e7e0d2}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+  main{max-width:480px;margin:0 auto;padding:20px 16px 96px}
+  .brand{font-weight:800;color:var(--accent2);letter-spacing:.02em}
+  h1{font-size:28px;line-height:1.25;margin:8px 0 6px}
+  .sub{color:var(--muted);margin:0 0 18px;line-height:1.5}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;margin:14px 0;box-shadow:0 6px 20px rgba(60,50,20,.06)}
+  .samples{display:flex;gap:8px;margin:14px 0}.samples button{flex:1;background:#fff;border:1.5px solid var(--line);font-weight:700;padding:12px 6px}.samples button[aria-pressed="true"]{border-color:var(--accent);background:#fff3ec;color:var(--accent)}
+  .meta{text-align:center;color:var(--muted);line-height:1.6}
+  button{font:inherit;border:0;border-radius:14px;padding:14px 18px;cursor:pointer}
+  .primary{background:var(--accent);color:#fff;font-weight:800;width:100%}
+  .ghost{background:#fff;border:1px solid var(--line);width:100%}
+  .choices{display:grid;gap:10px;margin:12px 0 20px}
+  .choice{background:#fff;border:1.5px solid var(--line);text-align:left}
+  .choice[aria-pressed="true"]{border-color:var(--accent);background:#fff3ec;font-weight:800}
+  label{font-weight:800;display:block;margin-top:18px}
+  textarea{width:100%;font:inherit;border:1.5px solid var(--line);border-radius:14px;padding:12px;margin-top:10px;min-height:84px;resize:vertical}
+  nav{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.96);border-top:1px solid var(--line);display:flex;justify-content:center;gap:6px;padding:10px}
+  nav button{flex:1;max-width:150px;background:transparent;color:var(--muted);font-weight:700}
+  nav button[aria-current="page"]{background:#fff3ec;color:var(--accent)}
+  section{display:none} section.active{display:block}
+  .stat{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+  .note{font-size:13px;color:var(--muted);line-height:1.6}
+  .done{text-align:center;font-size:18px;font-weight:800;padding:24px 0}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand" id="brand"></div>
+
+  <section id="screen-home" class="active">
+    <h1 id="title"></h1>
+    <p class="sub" id="subtitle"></p>
+    <div class="samples" role="group" aria-label="샘플 고르기">
+      <button type="button" data-sample="config.js" aria-pressed="true">기본</button>
+      <button type="button" data-sample="samples/lecture-config.js" aria-pressed="false">강연용</button>
+      <button type="button" data-sample="samples/meetup-config.js" aria-pressed="false">소모임용</button>
+    </div>
+    <div class="card">
+      <p class="meta" id="meta"></p>
+      <button class="ghost" id="copyLink">안내 링크 복사하기</button>
+    </div>
+    <button class="primary" data-go="survey">1분 설문 시작하기</button>
+  </section>
+
+  <section id="screen-survey">
+    <h1>1분 설문</h1>
+    <p class="sub">딱 3가지만 여쭤볼게요.</p>
+    <div class="card" id="surveyCard"></div>
+    <button class="primary" id="submitSurvey">제출하기</button>
+    <p class="note" id="submitNote"></p>
+  </section>
+
+  <section id="screen-admin">
+    <h1>운영자 요약</h1>
+    <p class="sub">이 기기에 모인 응답 기준 데모입니다.</p>
+    <div class="card" id="summaryCard"></div>
+    <button class="primary" id="copySummary">요약 카드 복사하기</button>
+    <p class="note">고객별 복제는 config.js의 문구만 바꾸면 됩니다. 실제 수집은 surveyEndpoint에 Google Apps Script 주소를 넣는 방식으로 연결합니다.</p>
+  </section>
+</main>
+
+<nav>
+  <button data-go="home" aria-current="page">안내</button>
+  <button data-go="survey">설문</button>
+  <button data-go="admin">운영자</button>
+</nav>
+
+<script src="config.js">document.querySelectorAll("[data-sample]").forEach(b=>{
+  b.onclick = ()=>{
+    const sc = document.createElement("script");
+    sc.src = b.dataset.sample;
+    sc.onload = ()=>{
+      C = window.TEMPLATE_CONFIG;
+      document.querySelectorAll("[data-sample]").forEach(x=>x.setAttribute("aria-pressed", String(x===b)));
+      renderHeader(); renderSurvey(); go("home");
+    };
+    document.body.appendChild(sc);
+  };
+});
+renderHeader(); renderSurvey();
+</script>
+<script>
+let C = window.TEMPLATE_CONFIG;
+const $ = s => document.querySelector(s);
+let answers = {};
+const KEY = "survey-demo-responses-v1";
+
+function renderHeader(){
+  $("#brand").textContent = C.brand;
+  $("#title").textContent = C.eventTitle;
+  $("#subtitle").textContent = C.eventSubtitle;
+  $("#meta").textContent = C.dateText + " · " + C.hostName;
+  document.title = C.eventTitle;
+}
+
+function go(name){
+  document.querySelectorAll("section").forEach(s=>s.classList.toggle("active", s.id==="screen-"+name));
+  document.querySelectorAll("nav button").forEach(b=>b.toggleAttribute("aria-current", b.dataset.go===name));
+  if (name==="admin") renderSummary();
+  window.scrollTo(0,0);
+}
+document.addEventListener("click", e=>{
+  const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go);
+});
+
+$("#copyLink").onclick = async ()=>{
+  const url = C.shareUrl || location.href;
+  await navigator.clipboard.writeText(url).catch(()=>{});
+  $("#copyLink").textContent = "복사됐어요";
+};
+
+const card = $("#surveyCard");
+function renderSurvey(){
+  answers = {}; card.innerHTML = "";
+  $("#submitSurvey").style.display = ""; $("#submitNote").textContent = "";
+  C.questions.forEach(q=>{
+  const label = document.createElement("label"); label.textContent = q.label; card.appendChild(label);
+  if (q.type === "choice"){
+    const wrap = document.createElement("div"); wrap.className = "choices";
+    q.options.forEach(opt=>{
+      const b = document.createElement("button");
+      b.className = "choice"; b.type = "button"; b.textContent = opt; b.setAttribute("aria-pressed","false");
+      b.onclick = ()=>{
+        answers[q.id] = opt;
+        wrap.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed", String(x===b)));
+      };
+      wrap.appendChild(b);
+    });
+    card.appendChild(wrap);
+  } else {
+    const t = document.createElement("textarea");
+    t.placeholder = q.placeholder || ""; t.maxLength = 500;
+    t.oninput = ()=>{ answers[q.id] = t.value.trim(); };
+    card.appendChild(t);
+  }
+  });
+}
+function loadResponses(){ try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } }
+
+$("#submitSurvey").onclick = async ()=>{
+  const required = C.questions.filter(q=>q.type==="choice");
+  if (required.some(q=>!answers[q.id])) { $("#submitNote").textContent = "선택 문항을 모두 골라주세요."; return; }
+  const record = { ...answers, at: new Date().toISOString() };
+  const all = loadResponses(); all.push(record);
+  localStorage.setItem(KEY, JSON.stringify(all));
+  if (C.surveyEndpoint){
+    try { await fetch(C.surveyEndpoint, { method:"POST", mode:"no-cors", headers:{"Content-Type":"text/plain"}, body: JSON.stringify(record) }); }
+    catch { /* 데모: 로컬 저장은 이미 완료 */ }
+  }
+  if (C.googleForm && C.googleForm.action){
+    const fd = new FormData();
+    Object.entries(C.googleForm.fields || {}).forEach(([id, entry])=>{
+      if (entry && answers[id]) fd.append(entry, answers[id]);
+    });
+    try { await fetch(C.googleForm.action, { method:"POST", mode:"no-cors", body: fd }); }
+    catch { /* 데모: 로컬 저장은 이미 완료 */ }
+  }
+  card.innerHTML = '<div class="done">고마워요, 잘 받았어요.</div>';
+  $("#submitSurvey").style.display = "none";
+  $("#submitNote").textContent = C.surveyEndpoint || (C.googleForm && C.googleForm.action) ? "" : "데모라 이 기기에만 저장됐어요.";
+};
+
+function summaryText(){
+  const all = loadResponses();
+  const lines = [C.eventTitle + " 응답 요약", "총 " + all.length + "건"];
+  C.questions.filter(q=>q.type==="choice").forEach(q=>{
+    lines.push("", q.label);
+    q.options.forEach(opt=>{
+      const n = all.filter(r=>r[q.id]===opt).length;
+      lines.push("- " + opt + ": " + n + "건");
+    });
+  });
+  const notes = all.map(r=>r.contact).filter(Boolean);
+  if (notes.length) lines.push("", "문의", ...notes.map(n=>"- " + n));
+  return lines.join("\n");
+}
+function renderSummary(){
+  const all = loadResponses();
+  let html = '<div class="stat"><span>총 응답</span><strong>' + all.length + '건</strong></div>';
+  C.questions.filter(q=>q.type==="choice").forEach(q=>{
+    q.options.forEach(opt=>{
+      const n = all.filter(r=>r[q.id]===opt).length;
+      html += '<div class="stat"><span>' + opt + '</span><strong>' + n + '건</strong></div>';
+    });
+  });
+  $("#summaryCard").innerHTML = html;
+}
+$("#copySummary").onclick = async ()=>{
+  await navigator.clipboard.writeText(summaryText()).catch(()=>{});
+  $("#copySummary").textContent = "복사됐어요";
+};
+</script>
+</body>
+</html>
